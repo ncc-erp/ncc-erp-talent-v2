@@ -1,4 +1,4 @@
-﻿using Abp.Runtime.Session;
+using Abp.Runtime.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using NccCore.Extension;
@@ -6,6 +6,7 @@ using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Net.Http;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using TalentV2.WebServices.ExternalServices.Komu;
@@ -44,7 +45,7 @@ namespace TalentV2.WebServices.ExternalServices.Mezon
                 if (response.IsSuccessStatusCode)
                 {
                     var responseContent = await response.Content.ReadAsStringAsync();
-                    logger.LogInformation($"Post: {fullUrl} input: {body} response: {responseContent}");
+                    logger.LogInformation("Post: {Url} succeeded with status {StatusCode}", fullUrl, (int)response.StatusCode);
                     return JsonConvert.DeserializeObject<T>(responseContent);
                 }
             }
@@ -81,21 +82,36 @@ namespace TalentV2.WebServices.ExternalServices.Mezon
             return await PostAsync<UserInfoResponse>("userinfo", body);
         }
 
+        public static string GenerateSecureOAuthState()
+        {
+            return Convert.ToHexString(RandomNumberGenerator.GetBytes(16)).ToLowerInvariant();
+        }
+
         public string GenerateOAuthUrl()
         {
-            var state = Guid.NewGuid().ToString("N").Truncate(11);
+            return GenerateOAuthUrl(GenerateSecureOAuthState());
+        }
+
+        public string GenerateOAuthUrl(string state)
+        {
+            var effectiveState = string.IsNullOrWhiteSpace(state) ? GenerateSecureOAuthState() : state;
 
             return $"{HttpClient.BaseAddress}/oauth2/auth?" +
                    $"client_id={_clientId}&" +
                    $"redirect_uri={Uri.EscapeDataString(_redirectUri)}&" +
                    $"response_type=code&" +
                    $"scope=openid+offline&" +
-                   $"state={state}";
+                   $"state={Uri.EscapeDataString(effectiveState)}";
         }
 
         public string GenerateOAuthUrlSilent()
         {
-            var oauthUrl = GenerateOAuthUrl();
+            return GenerateOAuthUrlSilent(GenerateSecureOAuthState());
+        }
+
+        public string GenerateOAuthUrlSilent(string state)
+        {
+            var oauthUrl = GenerateOAuthUrl(state);
             return oauthUrl + "&prompt=none";
         }
 

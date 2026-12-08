@@ -1,4 +1,4 @@
-﻿using Abp.Dependency;
+using Abp.Dependency;
 using Abp.Runtime.Session;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -25,10 +25,11 @@ namespace TalentV2.WebServices.ExternalServices.Firebase
 
         public async Task<Dictionary<string, Applicant>> CrawlData()
         {
-            string url = $"{_options.Value.Url}/career/.json?auth={_options.Value.SecretKey}";
+            string safeUrl = $"{_options.Value.Url}/career/.json";
+            string url = $"{safeUrl}?auth={_options.Value.SecretKey}";
             try
             {
-                logger.LogInformation("Sending GET request to {Url}", url);
+                logger.LogInformation("Sending GET request to {Url}", safeUrl);
                 var response = await HttpClient.GetAsync(url);
                 response.EnsureSuccessStatusCode();
                 var responseContent = await response.Content.ReadAsStringAsync();
@@ -40,8 +41,10 @@ namespace TalentV2.WebServices.ExternalServices.Firebase
             }
             catch (Exception ex)
             {
-                // Log any exceptions that might occur
-                logger.LogError("An unexpected error occurred.{Message}",ex.Message);
+                var safeMessage = !string.IsNullOrEmpty(_options.Value.SecretKey)
+                    ? ex.Message.Replace(_options.Value.SecretKey, "[REDACTED]")
+                    : ex.Message;
+                logger.LogError("An unexpected error occurred.{Message}", safeMessage);
             }
             return null;
         }

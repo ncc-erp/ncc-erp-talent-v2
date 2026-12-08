@@ -48,8 +48,9 @@ jobs:
           mkdir -p /var/www/app_git/talent/dev-dotnet-host-talent/wwwroot/Uploads/
           cp -r /home/nccsoft/data_git/talent/Logs/* /var/www/app_git/talent/dev-dotnet-host-talent/App_Data/Logs/ || true
           cp -r /home/nccsoft/soft/check_node_git/talent/Uploads/* /var/www/app_git/talent/dev-dotnet-host-talent/wwwroot/Uploads/ || true
-          chmod 777 -R App_Data/
-          chmod 777 -R wwwroot/
+          rm -rf /var/www/app_git/talent/dev-dotnet-host-talent/wwwroot/Logs /var/www/app_git/talent/dev-dotnet-host-talent/wwwroot/logs
+          chmod 750 -R App_Data/
+          chmod 775 -R wwwroot/
 
   deploy:
     runs-on: dev

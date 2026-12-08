@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NccCore.Extension;
@@ -44,8 +44,15 @@ namespace TalentV2.APIs
                 .Where(q => !param.FromDate.HasValue || q.OnboardDate.Value.Date >= param.FromDate.Value.Date)
                 .Where(q => !param.ToDate.HasValue || q.OnboardDate.Value.Date <= param.ToDate.Value.Date) ;
 
-            return await query.GetGridResult(query, param);
-            
+            var result = await query.GetGridResult(query, param);
+            if (result?.Items != null && !await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary))
+            {
+                foreach (var item in result.Items)
+                {
+                    item.Salary = 0;
+                }
+            }
+            return result;
         }
         [HttpPut]
         [AbpAuthorize(PermissionNames.Pages_Onboards_Edit)]
@@ -71,12 +78,20 @@ namespace TalentV2.APIs
                 _candidateManager.UpdateHrmTempEmployee(requestCvId);
             }
 
-            return await _candidateOnboardManager
+            var updated = await _candidateOnboardManager
                 .IQGetRequestCV()
                 .FirstOrDefaultAsync(s => s.Id == requestCvId);
+
+            if (updated != null && !await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary))
+            {
+                updated.Salary = 0;
+            }
+
+            return updated;
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Onboards_Edit)]
         public async Task<long> UpdateHrmTempEmployee(long requestCvId)
         {
             _candidateManager.UpdateHrmTempEmployee(requestCvId);

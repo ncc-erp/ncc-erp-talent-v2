@@ -1,4 +1,4 @@
-﻿using Abp.AspNetCore;
+using Abp.AspNetCore;
 using Abp.AspNetCore.Mvc.Antiforgery;
 using Abp.AspNetCore.SignalR.Hubs;
 using Abp.Dependency;
@@ -110,6 +110,22 @@ namespace TalentV2.Web.Host.Startup
             app.UseAbp(options => { options.UseAbpRequestLocalization = false; }); // Initializes ABP framework.
 
             app.UseCors(_defaultCorsPolicyName); // Enable CORS!
+
+            // Defense-in-depth: never expose log files or App_Data as static files
+            app.Use(async (context, next) =>
+            {
+                var path = context.Request.Path.Value;
+                if (!string.IsNullOrEmpty(path) &&
+                    (path.Equals("/logs", StringComparison.OrdinalIgnoreCase)
+                     || path.StartsWith("/logs/", StringComparison.OrdinalIgnoreCase)
+                     || path.Equals("/app_data", StringComparison.OrdinalIgnoreCase)
+                     || path.StartsWith("/app_data/", StringComparison.OrdinalIgnoreCase)))
+                {
+                    context.Response.StatusCode = 404;
+                    return;
+                }
+                await next();
+            });
 
             app.UseStaticFiles();
 

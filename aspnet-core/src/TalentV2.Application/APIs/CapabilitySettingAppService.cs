@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -33,6 +33,7 @@ namespace TalentV2.APIs
             return await query.GetGridResult(query, param);
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_CapabilitySettings_ViewList)]
         public async Task<List<GetPagingCapabilitySettingDto>> GetAllCapabilitySettings(string capabilityName, UserType? userType, long? subPositionId, bool? fromType)
         {
             var capabilitySettings = await _categoryManager

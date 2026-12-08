@@ -20,17 +20,18 @@ export class AuthCallbackComponent extends AppComponentBase implements OnInit {
     this.route.queryParams.subscribe((params) => {
       const code = params["code"];
       const scope = params["scope"];
+      const state = params["state"];
       const error = params["error"];
 
       const isPopupContext = window.opener && !window.opener.closed;
 
       if (isPopupContext) {
-        this.handleSilentAuth(code, error, params["state"]);
+        this.handleSilentAuth(code, error, state);
         return;
       }
       this.isLoading = true;
 
-      if (!code) {
+      if (!code || !state) {
         this.isLoading = false;
         this.showToastMessage(
           ToastMessageType.ERROR,
@@ -40,7 +41,7 @@ export class AuthCallbackComponent extends AppComponentBase implements OnInit {
         return;
       }
 
-      this.loginService.authenticateMezon(code, scope).subscribe({
+      this.loginService.authenticateMezon(code, scope, state).subscribe({
         next: (res) => {
           this.isLoading = res.loading;
           if (res.error) {

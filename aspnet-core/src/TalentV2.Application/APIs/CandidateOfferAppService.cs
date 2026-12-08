@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NccCore.Extension;
@@ -38,22 +38,41 @@ namespace TalentV2.APIs
                 .Where(q => CommonUtils.ListStatusCandidateOffer.Select(x => (RequestCVStatus)x.Id).Contains(q.RequestCVStatus));
 
             var filterStatus = param.FilterItems.FirstOrDefault(s => s.PropertyName == "requestCVStatus");
-            if (filterStatus == null)
-                return await query.GetGridResult(query, param);
-
-            var status = filterStatus.Value as RequestCVStatus?;
-            if (status != RequestCVStatus.RejectedOffer)
+            if (filterStatus != null)
             {
-                query = query.Where(s => s.RequestStatus == StatusRequest.InProgress);
-                return await query.GetGridResult(query, param);
+                var status = filterStatus.Value as RequestCVStatus?;
+                if (status != RequestCVStatus.RejectedOffer)
+                {
+                    query = query.Where(s => s.RequestStatus == StatusRequest.InProgress);
+                }
             }
-            return await query.GetGridResult(query, param);
+
+            var result = await query.GetGridResult(query, param);
+            await MaskSalaryIfUnauthorizedAsync(result?.Items);
+            return result;
         }
         [HttpPut]
         [AbpAuthorize(PermissionNames.Pages_Offers_Edit)]
         public async Task<CandidateOfferDto> Update(UpdateCandidateOfferDto input)
         {
             var requestCV = await WorkScope.GetAsync<RequestCV>(input.Id);
+            var canViewSalary = await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary);
+            var canEditSalary = await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_EditSalary);
+
+            if (!canEditSalary)
+            {
+                var attemptedSalaryChange = canViewSalary
+                    ? input.Salary != requestCV.Salary
+                    : (input.Salary != 0 && input.Salary != requestCV.Salary);
+
+                if (attemptedSalaryChange)
+                {
+                    throw new AbpAuthorizationException("You do not have permission to edit offer salary.");
+                }
+
+                input.Salary = requestCV.Salary;
+            }
+
             var requestCvId = await _candidateOfferManager.UpdateCandidateOffer(input);
             await _candidateManager.CreateRequestCVHistory(new HistoryRequestCVDto
             {
@@ -72,17 +91,41 @@ namespace TalentV2.APIs
                 _candidateManager.UpdateHrmTempEmployee(requestCvId);
             }
 
-            return await _candidateOfferManager
+            var updated = await _candidateOfferManager
                 .IQGetRequestCV()
                 .FirstOrDefaultAsync(s => s.Id == requestCvId);
+
+            if (updated != null && !canViewSalary)
+            {
+                updated.Salary = 0;
+            }
+
+            return updated;
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Offers_Edit)]
         public async Task<long> UpdateHrmTempEmployee(long requestCvId)
         {
             _candidateManager.UpdateHrmTempEmployee(requestCvId);
 
             return requestCvId;
+        }
+
+        private async Task MaskSalaryIfUnauthorizedAsync(IReadOnlyList<CandidateOfferDto> items)
+        {
+            if (items == null || items.Count == 0)
+            {
+                return;
+            }
+
+            if (!await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary))
+            {
+                foreach (var item in items)
+                {
+                    item.Salary = 0;
+                }
+            }
         }
     }
 }

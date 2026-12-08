@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.UI;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -49,6 +49,7 @@ namespace TalentV2.APIs.NccCVs.MyProfile
             return user.Certificates.HasValue() ? JsonConvert.DeserializeObject<List<string>>(user.Certificates) : null;
         }
 
+        [AbpAuthorize(PermissionNames.MyProfile_TechnicalExpertise_View, PermissionNames.Employee_ViewDetail)]
         public async Task<TechnicalExpertiseDto> GetTechnicalExpertise(long userId)
         {
             if ((AbpSession.UserId.Value != userId) && !await UserManager.IsGrantedAsync(AbpSession.UserId.Value, PermissionNames.Employee_ViewDetail))
@@ -89,10 +90,11 @@ namespace TalentV2.APIs.NccCVs.MyProfile
                 GroupSkills = userGroupSkills,
             };
         }
-        [AbpAuthorize(PermissionNames.MyProfile_TechnicalExpertise_Create, PermissionNames.MyProfile_TechnicalExpertise_Edit)]
+        [AbpAuthorize(PermissionNames.MyProfile_TechnicalExpertise_Create, PermissionNames.MyProfile_TechnicalExpertise_Edit, PermissionNames.Employee_EditAsPM)]
         public async Task UpdateTechnicalExpertise(TechnicalExpertiseDto input)
         {
-            if (AbpSession.UserId != input.UserId && !(await UserManager.IsGrantedAsync(AbpSession.UserId.Value, PermissionNames.Employee_ViewDetail)))
+            var canEditOther = await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM);
+            if (AbpSession.UserId != input.UserId && !canEditOther)
             {
                 throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
             }
@@ -118,6 +120,18 @@ namespace TalentV2.APIs.NccCVs.MyProfile
                 }
                 foreach (var s in grs.CVSkills)
                 {
+                    if (s.Id.HasValue && s.Id.Value > 0)
+                    {
+                        var existingSkillOwnerId = await dbCVSkills
+                            .Where(es => es.Id == s.Id.Value)
+                            .Select(es => es.CVEmployeeId)
+                            .FirstOrDefaultAsync();
+                        if (existingSkillOwnerId.HasValue && existingSkillOwnerId.Value != input.UserId)
+                        {
+                            throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+                        }
+                    }
+
                     listCurrentId.Add(await WorkScope.InsertOrUpdateAndGetIdAsync(new EmployeeSkill
                     {
                         CVEmployeeId = input.UserId,
@@ -167,9 +181,28 @@ namespace TalentV2.APIs.NccCVs.MyProfile
         [AbpAuthorize(PermissionNames.MyProfile_WorkingExperience_Create, PermissionNames.MyProfile_WorkingExperience_Edit, PermissionNames.Employee_EditAsPM)]
         public async Task UpdateWorkingExperience(WorkingExperienceDto input)
         {
-            if (AbpSession.UserId != input.UserId && !(await UserManager.IsGrantedAsync(AbpSession.UserId.Value, PermissionNames.Employee_ViewDetail)))
+            var canEditOther = await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM);
+            if (AbpSession.UserId != input.UserId && !canEditOther)
             {
                 throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+            }
+
+            if (input.Id > 0)
+            {
+                var existingOwnerId = await WorkScope.GetAll<EmployeeWorkingExperience>()
+                    .Where(e => e.Id == input.Id)
+                    .Select(e => (long?)e.UserId)
+                    .FirstOrDefaultAsync();
+
+                if (existingOwnerId.HasValue && existingOwnerId.Value != AbpSession.UserId && !canEditOther)
+                {
+                    throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+                }
+
+                if (existingOwnerId.HasValue && existingOwnerId.Value != input.UserId)
+                {
+                    throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+                }
             }
 
             if (input.VersionId.HasValue && input.VersionId > 0)
@@ -246,8 +279,10 @@ namespace TalentV2.APIs.NccCVs.MyProfile
                 }
                 await WorkScope.InsertRangeAsync(ListTechAddToExpDto);
                 //Remove Tech from exp
-                var ListTechRemoveFromExp = ListOfOldWorkingExpTech.Except(ListTechInput);
-                var DataToRemove = await WorkScope.GetAll<EmployeeWorkingExpAndTechnologies>().Where(s => ListTechRemoveFromExp.Contains(s.TechnologyId)).ToListAsync();
+                var ListTechRemoveFromExp = ListOfOldWorkingExpTech.Except(ListTechInput).ToList();
+                var DataToRemove = await WorkScope.GetAll<EmployeeWorkingExpAndTechnologies>()
+                    .Where(s => s.WorkingExpId == Id && ListTechRemoveFromExp.Contains(s.TechnologyId))
+                    .ToListAsync();
                 foreach (var i in DataToRemove)
                 {
                     await WorkScope.DeleteAsync(i);
@@ -259,11 +294,19 @@ namespace TalentV2.APIs.NccCVs.MyProfile
         public async Task DeleteWorkingExperience(long id)
         {
             var exp = await WorkScope.GetAll<EmployeeWorkingExperience>().FirstOrDefaultAsync(e => e.Id == id);
-            var currentUser = await GetCurrentUserAsync();
-            var checkRoleToDoWork = await UserManager.IsInRoleAsync(currentUser, StaticRoleNames.Tenants.PM) || await UserManager.IsInRoleAsync(currentUser, StaticRoleNames.Tenants.Admin);
-            if (AbpSession.UserId != exp.UserId && !checkRoleToDoWork)
+            if (exp == null)
             {
-                throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+                throw new UserFriendlyException(ErrorCodes.NotFound.UserNotExist);
+            }
+            var canEditOther = await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM);
+            if (AbpSession.UserId != exp.UserId && !canEditOther)
+            {
+                var currentUser = await GetCurrentUserAsync();
+                var checkRoleToDoWork = await UserManager.IsInRoleAsync(currentUser, StaticRoleNames.Tenants.PM) || await UserManager.IsInRoleAsync(currentUser, StaticRoleNames.Tenants.Admin);
+                if (!checkRoleToDoWork)
+                {
+                    throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
+                }
             }
 
             await WorkScope.DeleteAsync<EmployeeWorkingExperience>(id);
@@ -274,6 +317,7 @@ namespace TalentV2.APIs.NccCVs.MyProfile
             }
         }
 
+        [AbpAuthorize(PermissionNames.MyProfile_User_View, PermissionNames.Employee_ViewDetail)]
         public async Task<UserGeneralInfoDto> GetUserGeneralInfo(long userId, long? versionId)
         {
             if ((AbpSession.UserId.Value != userId) && !await UserManager.IsGrantedAsync(AbpSession.UserId.Value, PermissionNames.Employee_ViewDetail))
@@ -312,6 +356,11 @@ namespace TalentV2.APIs.NccCVs.MyProfile
         [AbpAuthorize(PermissionNames.MyProfile_User_Edit)]
         public async Task<UpdateUserGeneralInfoDto> SaveUserGeneralInfo([FromForm] UpdateUserGeneralInfoDto input)
         {
+            if (AbpSession.UserId.Value != input.UserId)
+            {
+                throw new UserFriendlyException(ErrorCodes.Forbidden.AccessOtherProfile);
+            }
+
             var user = await WorkScope.GetAll<User, long>()
                                                  .Include(u => u.Position)
                                                  .Include(u => u.Branch)
@@ -320,14 +369,28 @@ namespace TalentV2.APIs.NccCVs.MyProfile
             {
                 throw new UserFriendlyException(ErrorCodes.NotFound.UserNotExist);
             }
-            if (AbpSession.UserId.Value != input.UserId)
+
+            var trimmedEmail = input.EmailAddressInCV?.Trim();
+            if (string.IsNullOrWhiteSpace(trimmedEmail))
             {
-                throw new UserFriendlyException(ErrorCodes.Forbidden.AccessOtherProfile);
+                throw new UserFriendlyException("Email address is required.");
             }
+
+            if (!string.Equals(user.EmailAddress, trimmedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                var normalizedEmail = trimmedEmail.ToUpperInvariant();
+                var duplicateEmailExists = await WorkScope.GetAll<User, long>()
+                    .AnyAsync(u => u.Id != user.Id && (u.NormalizedEmailAddress == normalizedEmail || (u.EmailAddress != null && u.EmailAddress.ToLower() == trimmedEmail.ToLower())));
+                if (duplicateEmailExists)
+                {
+                    throw new UserFriendlyException($"Email address '{trimmedEmail}' is already taken.");
+                }
+            }
+
             user.Name = input.Name;
             user.Surname = input.Surname;
             user.PhoneNumber = input.PhoneNumber;
-            user.EmailAddress = input.EmailAddressInCV;
+            user.EmailAddress = trimmedEmail;
             user.PositionId = input.CurrentPositionId;
             user.Address = input.Address;
             user.BranchId = input.BranchId;
@@ -385,16 +448,17 @@ namespace TalentV2.APIs.NccCVs.MyProfile
             }
             await WorkScope.DeleteAsync<EmployeeEducation>(id);
         }
-        [AbpAuthorize(PermissionNames.MyProfile_Education_Create, PermissionNames.MyProfile_Education_Edit)]
+        [AbpAuthorize(PermissionNames.MyProfile_Education_Create, PermissionNames.MyProfile_Education_Edit, PermissionNames.Employee_EditAsPM)]
         public async Task<EmployeeEducationDto> SaveEducation(EmployeeEducationDto input)
         {
-            if ((!WorkScope.GetAll<User, long>().Any(u => u.Id == input.CvemployeeId) || (!input.CvemployeeId.HasValue)))
-            {
-                throw new UserFriendlyException(ErrorCodes.NotFound.UserNotExist);
-            }
-            if (AbpSession.UserId.Value != input.CvemployeeId && !(await UserManager.IsGrantedAsync(AbpSession.UserId.Value, PermissionNames.Employee_ViewDetail)))
+            var canEditOther = await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM);
+            if (!input.CvemployeeId.HasValue || (AbpSession.UserId.Value != input.CvemployeeId.Value && !canEditOther))
             {
                 throw new UserFriendlyException(ErrorCodes.Forbidden.AccessOtherProfile);
+            }
+            if (!WorkScope.GetAll<User, long>().Any(u => u.Id == input.CvemployeeId))
+            {
+                throw new UserFriendlyException(ErrorCodes.NotFound.UserNotExist);
             }
             int startYear, endYear;
             if (!(int.TryParse(input.StartYear, out startYear) && int.TryParse(input.EndYear, out endYear)))
@@ -425,7 +489,14 @@ namespace TalentV2.APIs.NccCVs.MyProfile
             else
             {
                 var education = await WorkScope.GetAsync<EmployeeEducation>(input.Id);
-                education.CVEmployeeId = input.CvemployeeId;
+                if (education == null)
+                {
+                    throw new UserFriendlyException(ErrorCodes.NotFound.UserNotExist);
+                }
+                if ((education.CVEmployeeId != AbpSession.UserId.Value && !canEditOther) || education.CVEmployeeId != input.CvemployeeId)
+                {
+                    throw new UserFriendlyException(ErrorCodes.Forbidden.AccessOtherProfile);
+                }
                 education.SchoolOrCenterName = input.SchoolOrCenterName;
                 education.DegreeType = input.DegreeType;
                 education.Major = input.Major;
@@ -435,7 +506,6 @@ namespace TalentV2.APIs.NccCVs.MyProfile
                 education.Order = input.Order;
                 await WorkScope.UpdateAsync(education);
                 return input;
-
             }
         }
         [AbpAuthorize(PermissionNames.MyProfile_WorkingExperience_Create, PermissionNames.MyProfile_WorkingExperience_Edit)]

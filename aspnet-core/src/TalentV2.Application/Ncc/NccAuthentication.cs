@@ -1,4 +1,4 @@
-﻿using Abp;
+using Abp;
 using Abp.Configuration;
 using Abp.Dependency;
 using Abp.Domain.Uow;
@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.Filters;
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading.Tasks;
 using TalentV2.Configuration;
@@ -32,8 +33,8 @@ namespace TalentV2.Ncc
             var secretCode = _settingManager.GetSettingValue(AppSettingNames.TalentSecurityCode);
             var header = context.HttpContext.Request.Headers;
             var securityCodeHeader = header["X-Secret-Key"].ToString();
-            if (secretCode != securityCodeHeader)
-                throw new UserFriendlyException($"SecretCode does not match! TalentCode: {secretCode.Substring(secretCode.Length - 3)} != {securityCodeHeader}");
+            if (!IsSecretValid(secretCode, securityCodeHeader))
+                throw new UserFriendlyException("Invalid secret code.");
 
             var abpTenantName = header["Abp-TenantName"].ToString();
             if (string.IsNullOrEmpty(abpTenantName)) return;
@@ -43,6 +44,21 @@ namespace TalentV2.Ncc
                 throw new Exception($"Not Found Tenant.");
 
             _abpSession.Use(tenant.Id, null);
+        }
+
+        internal static bool IsSecretValid(string configuredSecret, string providedSecret)
+        {
+            if (string.IsNullOrWhiteSpace(configuredSecret)
+                || string.Equals(configuredSecret.Trim(), "yourSecurityCode", StringComparison.OrdinalIgnoreCase)
+                || string.IsNullOrEmpty(providedSecret))
+            {
+                return false;
+            }
+
+            var expectedBytes = Encoding.UTF8.GetBytes(configuredSecret);
+            var actualBytes = Encoding.UTF8.GetBytes(providedSecret);
+            return expectedBytes.Length == actualBytes.Length
+                && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
         }
     }
 }

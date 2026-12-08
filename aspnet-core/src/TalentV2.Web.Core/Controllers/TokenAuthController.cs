@@ -1,8 +1,10 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.Authorization.Users;
+using Abp.Configuration;
 using Abp.MultiTenancy;
 using Abp.Runtime.Security;
 using Abp.UI;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using System;
@@ -10,12 +12,15 @@ using System.Collections.Generic;
 using System.IdentityModel.Tokens.Jwt;
 using System.Linq;
 using System.Security.Claims;
+using System.Security.Cryptography;
+using System.Text;
 using System.Threading.Tasks;
 using TalentV2.Authentication.External;
 using TalentV2.Authentication.JwtBearer;
 using TalentV2.Authorization;
 using TalentV2.Authorization.Dto;
 using TalentV2.Authorization.Users;
+using TalentV2.Configuration;
 using TalentV2.Controllers.Dtos;
 using TalentV2.Models.TokenAuth;
 using TalentV2.MultiTenancy;
@@ -58,6 +63,12 @@ namespace TalentV2.Controllers
         [HttpPost]
         public async Task<AuthenticateResultModel> Authenticate([FromBody] AuthenticateModel model)
         {
+            var enableNormalLoginValue = await SettingManager.GetSettingValueForApplicationAsync(AppSettingNames.EnableNormalLogin);
+            if (!bool.TryParse(enableNormalLoginValue, out var isNormalLoginEnabled) || !isNormalLoginEnabled)
+            {
+                throw new UserFriendlyException("Normal login is disabled.");
+            }
+
             var loginResult = await GetLoginResultAsync(
                 model.UserNameOrEmailAddress,
                 model.Password,
@@ -75,17 +86,23 @@ namespace TalentV2.Controllers
             };
         }
 
+        private const string MezonOAuthStateCookieName = "Talent.MezonOAuthState";
+
         [HttpGet]
         public IActionResult MezonRedirect()
         {
-            var authUrl = _mezonService.GenerateOAuthUrl();
+            var state = MezonService.GenerateSecureOAuthState();
+            SetMezonOAuthStateCookie(state);
+            var authUrl = _mezonService.GenerateOAuthUrl(state);
             return Redirect(authUrl);
         }
 
         [HttpGet]
         public IActionResult MezonSilentOAuthUrl()
         {
-            var authUrl = _mezonService.GenerateOAuthUrlSilent();
+            var state = MezonService.GenerateSecureOAuthState();
+            SetMezonOAuthStateCookie(state);
+            var authUrl = _mezonService.GenerateOAuthUrlSilent(state);
             return Ok(authUrl);
         }
 
@@ -132,6 +149,8 @@ namespace TalentV2.Controllers
         [HttpPost]
         public async Task<AuthenticateResultModel> MezonAuthenticate([FromBody] OAuth2TokenDto model)
         {
+            ValidateAndConsumeMezonOAuthState(model?.State);
+
             Logger.Info("MezonAuthenticate");
             var loginResult = await GetLoginResultMezonAsync(
                 model.Token,
@@ -149,6 +168,46 @@ namespace TalentV2.Controllers
                 ExpireInSeconds = (int)_configuration.Expiration.TotalSeconds,
                 UserId = loginResult.User.Id
             };
+        }
+
+        private CookieOptions BuildMezonOAuthStateCookieOptions(DateTimeOffset? expires = null)
+        {
+            return new CookieOptions
+            {
+                HttpOnly = true,
+                Secure = Request?.IsHttps ?? true,
+                SameSite = SameSiteMode.Lax,
+                Path = "/",
+                Expires = expires,
+                IsEssential = true
+            };
+        }
+
+        private void SetMezonOAuthStateCookie(string state)
+        {
+            Response?.Cookies.Append(
+                MezonOAuthStateCookieName,
+                state,
+                BuildMezonOAuthStateCookieOptions(DateTimeOffset.UtcNow.AddMinutes(10)));
+        }
+
+        private void ValidateAndConsumeMezonOAuthState(string providedState)
+        {
+            var expectedState = Request?.Cookies[MezonOAuthStateCookieName];
+            Response?.Cookies.Delete(MezonOAuthStateCookieName, BuildMezonOAuthStateCookieOptions());
+
+            if (string.IsNullOrWhiteSpace(expectedState) || string.IsNullOrWhiteSpace(providedState))
+            {
+                throw new UserFriendlyException("Invalid or expired OAuth state. Please sign in again.");
+            }
+
+            var expectedBytes = Encoding.UTF8.GetBytes(expectedState);
+            var providedBytes = Encoding.UTF8.GetBytes(providedState);
+            if (expectedBytes.Length != providedBytes.Length
+                || !CryptographicOperations.FixedTimeEquals(expectedBytes, providedBytes))
+            {
+                throw new UserFriendlyException("Invalid or expired OAuth state. Please sign in again.");
+            }
         }
 
         private async Task<AbpLoginResult<Tenant, User>> GetLoginResultMezonAsync(string token, string tenancyName)

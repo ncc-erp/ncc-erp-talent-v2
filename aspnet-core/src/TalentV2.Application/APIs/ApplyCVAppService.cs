@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NccCore.Extension;
@@ -49,6 +49,7 @@ namespace TalentV2.APIs
         }
 
         [HttpPost]
+        [AbpAuthorize(PermissionNames.Pages_ApplyCV_Create)]
         public async Task<PersonBioDto> Create([FromForm] CreateCandidateDto param)
         {
             var cvId = await _candidateManager.CreateCV(param);
@@ -56,7 +57,7 @@ namespace TalentV2.APIs
         }
         
         [HttpGet]
-        [AbpAuthorize(PermissionNames.Pages_ApplyCV_Create)]
+        [AbpAuthorize(PermissionNames.Pages_ApplyCV_ViewList, PermissionNames.Pages_ApplyCV_Create)]
         public async Task<ApplyCVDto> GetCVById(long cvId)
         {
             return await _applyCVManager.GetCVById(cvId);

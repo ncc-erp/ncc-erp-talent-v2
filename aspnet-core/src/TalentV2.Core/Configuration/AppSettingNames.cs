@@ -1,4 +1,4 @@
-﻿namespace TalentV2.Configuration
+namespace TalentV2.Configuration
 {
     public static class AppSettingNames
     {
@@ -37,6 +37,7 @@
 
         public const string GoogleClientAppEnable = "App.GoogleClientAppEnable";
         public const string EnableNormalLogin = "App.EnableNormalLogin";
+        public const string AllowSelfRegistration = "App.AllowSelfRegistration";
 
 
         public const string TalentContestUrl = "App.TalentContestUrl";

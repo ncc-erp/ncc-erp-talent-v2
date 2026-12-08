@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.UI;
 using Microsoft.EntityFrameworkCore;
 using System;
@@ -17,9 +17,10 @@ namespace TalentV2.APIs.NccCVs.Versions
     [AbpAuthorize]
     public class VersionAppService : TalentV2AppServiceBase
     {
+        [AbpAuthorize(PermissionNames.MyProfile_Version_Create, PermissionNames.Employee_EditAsPM)]
         public async Task<VersionDto> CreateVersion(VersionDto input)
         {
-            if (input.EmployeeId != AbpSession.UserId && !(await IsGrantedAsync(PermissionNames.Employee_ViewDetail)))
+            if (input.EmployeeId != AbpSession.UserId && !(await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM)))
             {
                 throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
             }
@@ -55,12 +56,18 @@ namespace TalentV2.APIs.NccCVs.Versions
             return input;
         }
         
+        [AbpAuthorize(PermissionNames.MyProfile_Version_Delete, PermissionNames.Employee_EditAsPM)]
         public async Task DeleteVersion(long id)
         {
-            var isExist = await WorkScope.GetAll<TalentV2.Entities.NccCVs.Versions>().AnyAsync(s => s.Id == id);
-            if (!isExist)
+            var version = await WorkScope.GetAll<TalentV2.Entities.NccCVs.Versions>()
+                .FirstOrDefaultAsync(s => s.Id == id);
+            if (version == null)
             {
                 throw new UserFriendlyException(string.Format("Version Id = {0} isn't exist", id));
+            }
+            if (version.EmployeeId != AbpSession.UserId && !(await PermissionChecker.IsGrantedAsync(PermissionNames.Employee_EditAsPM)))
+            {
+                throw new UserFriendlyException(ErrorCodes.Forbidden.EditOtherProfile);
             }
             await WorkScope.DeleteAsync<TalentV2.Entities.NccCVs.Versions>(id);
             var experiences = await WorkScope.GetAll<EmployeeWorkingExperience>().Where(s => s.VersionId == id).Select(s => s.Id).ToListAsync();
@@ -73,6 +80,7 @@ namespace TalentV2.APIs.NccCVs.Versions
             }
         }
 
+        [AbpAuthorize(PermissionNames.MyProfile_User_View, PermissionNames.MyProfile_WorkingExperience_View, PermissionNames.Employee_ViewDetail)]
         public async Task<object> GetAllVersion([Required] long employeeId)
         {
             if (employeeId != AbpSession.UserId && !(await IsGrantedAsync(PermissionNames.Employee_ViewDetail)))
