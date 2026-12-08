@@ -87,11 +87,15 @@ export class MezonLoginService extends BaseApiService {
   }
 
   getSilenetOathUrl(): Observable<any> {
-    return this.http.get<string>(`${this.baseUrl}/api/TokenAuth/MezonSilentOAuthUrl`);
+    return this.http.get<string>(`${this.baseUrl}/api/TokenAuth/MezonSilentOAuthUrl`, { withCredentials: true });
   }
 
-  mezonAuthenticate(token: string): Observable<any> {
-    return this.http.post(this.baseUrl + '/api/TokenAuth/MezonAuthenticate', {token: token});
+  mezonAuthenticate(token: string, state?: string): Observable<any> {
+    return this.http.post(
+      this.baseUrl + '/api/TokenAuth/MezonAuthenticate',
+      { token: token, state: state },
+      { withCredentials: true }
+    );
   }
 
   mezonHashAuthenticate(authDto: IHashMezonAuthModel): Observable<any> {

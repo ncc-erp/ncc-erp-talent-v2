@@ -1,4 +1,7 @@
-﻿using Abp.Timing;
+using Abp.Application.Services;
+using Abp.Authorization;
+using Abp.Timing;
+using Abp.UI;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -7,9 +10,11 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using TalentV2.APIs.NccCVs.MyProfile;
 using TalentV2.APIs.NccCVs.MyProfile.Dto;
+using TalentV2.Authorization;
 using TalentV2.Constants.Const;
 using TalentV2.Constants.Enum.NccCVs;
 using TalentV2.NccCore.Extension;
@@ -18,6 +23,7 @@ using Xceed.Words.NET;
 
 namespace TalentV2.APIs.NccCVs
 {
+    [AbpAuthorize]
     public class ExportDocService : TalentV2AppServiceBase
     {
         private ILogger<string> logger;
@@ -29,45 +35,80 @@ namespace TalentV2.APIs.NccCVs
             _myProfileAppService = myProfileAppService;
             _hostingEnvironment = hostingEnvironment;
         }
+
+        [RemoteService(false)]
+        public string SanitizeFileName(string fileName)
+        {
+            if (string.IsNullOrWhiteSpace(fileName))
+            {
+                return "CV_Export";
+            }
+
+            var cleaned = fileName.Replace("..", "_").Replace("/", "_").Replace("\\", "_").Replace(":", "_").Replace("\0", "");
+            var invalidChars = Path.GetInvalidFileNameChars();
+            cleaned = new string(cleaned.Where(c => !invalidChars.Contains(c)).ToArray());
+            cleaned = Regex.Replace(cleaned, @"\s+", "_").Trim('.', '_', ' ');
+
+            if (string.IsNullOrWhiteSpace(cleaned))
+            {
+                return "CV_Export";
+            }
+
+            return cleaned.Length > 120 ? cleaned.Substring(0, 120) : cleaned;
+        }
+
+        [RemoteService(false)]
         public string SetLinkForSaveFile(string fileName)
         {
+            var safeFileName = SanitizeFileName(fileName);
             var folder = "Documents";
             var filePath = Path.Combine(_hostingEnvironment.WebRootPath, folder);
             if (!Directory.Exists(filePath))
             {
-
                 Directory.CreateDirectory(filePath);
             }
-            filePath = Path.GetFullPath(filePath);
-            var path = Path.Combine(filePath,  fileName + ".docx");
-            return path;
+            var baseDir = Path.GetFullPath(filePath);
+            var fullPath = Path.GetFullPath(Path.Combine(baseDir, safeFileName + ".docx"));
+            var baseDirWithSep = baseDir.EndsWith(Path.DirectorySeparatorChar.ToString())
+                ? baseDir
+                : baseDir + Path.DirectorySeparatorChar;
+            var comparison = OperatingSystem.IsWindows()
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+
+            if (!fullPath.StartsWith(baseDirWithSep, comparison))
+            {
+                throw new UserFriendlyException("Invalid export file name.");
+            }
+
+            return fullPath;
         }
+
+        [RemoteService(false)]
         public string GetFileDownLoadType(string path, string fileName, AttachmentTypeEnum typeOffile)
         {
+            var safeFileName = SanitizeFileName(fileName);
             string fileDownloadName;
             var folder = "Documents/";
-            var filePath = Path.Combine(_hostingEnvironment.WebRootPath, folder);
             var ServerRootAddress = TalentConstants.BaseBEAddress;
-            filePath = Path.GetFullPath(filePath);
-            var filePDF = Path.Combine(filePath, fileName + ".pdf");
 
             if (typeOffile == AttachmentTypeEnum.DOCX)
             {
-                logger.LogInformation($"backend path: {_hostingEnvironment.WebRootPath}");
-                logger.LogInformation($"backend path abc: {TalentConstants.BaseBEAddress}");
-                fileDownloadName = $"{ServerRootAddress}{folder}{fileName}.docx";
+                fileDownloadName = $"{ServerRootAddress}{folder}{safeFileName}.docx";
             }
             else
             {
-                fileDownloadName = $"{ServerRootAddress}{folder}{fileName}.pdf";
+                fileDownloadName = $"{ServerRootAddress}{folder}{safeFileName}.pdf";
             }
             return fileDownloadName;
         }
+
         [HttpGet]
+        [AbpAuthorize(PermissionNames.MyProfile_Certification_ExportCV, PermissionNames.Employee_ViewDetail, PermissionNames.Employee_EditAsPM)]
         public async Task<string> ExportCV(long userId, AttachmentTypeEnum typeOffile, bool isHiddenYear, long? versionId)
         {
             var userInfor = await _myProfileAppService.GetUserGeneralInfo(userId, versionId);
-            var fileName = $"CV_{userInfor.Surname}{userInfor.Name}_{userId}";
+            var fileName = SanitizeFileName($"CV_{userInfor.Surname}{userInfor.Name}_{userId}");
             var objPath = SetLinkForSaveFile(fileName);
             using (var ms = new MemoryStream())
             {

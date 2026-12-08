@@ -1,4 +1,4 @@
-﻿using Abp.Runtime.Session;
+using Abp.Runtime.Session;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -63,7 +63,7 @@ namespace TalentV2.WebServices.ExternalServices.Autobot
             }
             finally
             {
-                Thread.Sleep(TimeSpan.FromSeconds(_sleepTime));
+                await Task.Delay(TimeSpan.FromSeconds(_sleepTime));
             }
             return default;
         }

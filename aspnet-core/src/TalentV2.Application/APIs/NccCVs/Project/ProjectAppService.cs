@@ -1,4 +1,4 @@
-﻿using Abp.Application.Services.Dto;
+using Abp.Application.Services.Dto;
 using Abp.Authorization;
 using Abp.Collections.Extensions;
 using Abp.Extensions;
@@ -92,6 +92,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Project_ViewList)]
         public async Task<ProjectDto> Get(long id)
         {
             return await WorkScope.GetAll<TalentV2.Entities.NccCVs.Project>().Where(s => s.Id == id)
@@ -106,6 +107,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Project_ViewList)]
         public async Task<PagedResultDto<ReportOfProject>> ReportOfWorkedInProject(long ProjectId, int skipCount, int maxResultCount)
         {
             var query = WorkScope.GetAll<EmployeeWorkingExperience>().Where(s => s.ProjectId == ProjectId && s.VersionId != null)
@@ -127,6 +129,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Project_ViewList)]
         public async Task<PagedResultDto<ReportOfProject>> ReportOfUsedProject(long ProjectId, int skipCount, int maxResultCount)
         {
             var query = WorkScope.GetAll<EmployeeWorkingExperience>().Where(s => s.ProjectId == ProjectId && s.VersionId != null)
@@ -157,6 +160,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpPost]
+        [AbpAuthorize(PermissionNames.Project_Edit, PermissionNames.Project_Create)]
         public async Task AddTechToProject(ChangeProjectAndTechnologyDto input)
         {
             var oldTechnology = await WorkScope.GetAll<ProjectTechnology>().Where(s => s.ProjectId == input.ProjectId).Select(s => s.TechnologyId).ToListAsync();
@@ -175,6 +179,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Project_ViewList)]
         public async Task<PagedResultDto<TechnologyDto>> ProjectAndTechPaging(long ProjectId, string TechName, int SkipCount, int MaxResultCount)
         {
             var query = WorkScope.GetRepo<ProjectTechnology>().GetAllIncluding(s => s.Technologies)
@@ -195,11 +200,12 @@ namespace TalentV2.APIs.NccCVs.Project
             };
         }
 
-        [HttpGet]
+        [HttpPost]
+        [AbpAuthorize(PermissionNames.Project_Edit)]
         public async Task ChangeStatusOfTech(long ProjectId, long TechId, Boolean Status)
         {
             var ProjectTech = await WorkScope.GetAll<ProjectTechnology>().Where(s => s.ProjectId == ProjectId && TechId == s.TechnologyId).FirstOrDefaultAsync();
-            if (ProjectTech.Status != Status)
+            if (ProjectTech != null && ProjectTech.Status != Status)
             {
                 ProjectTech.Status = Status;
                 await WorkScope.UpdateAsync(ProjectTech);
@@ -207,6 +213,7 @@ namespace TalentV2.APIs.NccCVs.Project
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Project_ViewList)]
         public async Task<PagedResultDto<GetAllTechnologiesDto>> GetAllTechNotInProject(long ProjectId, string TechName, int skipCount, int maxResultCount)
         {
             return await Task.Run(() =>
@@ -229,7 +236,8 @@ namespace TalentV2.APIs.NccCVs.Project
             });
         }
 
-        [HttpGet]
+        [HttpDelete]
+        [AbpAuthorize(PermissionNames.Project_Edit)]
         public async Task RemoveProjectAndTech(long ProjectId, long TechId)
         {
             var data = WorkScope.GetAll<ProjectTechnology>().Where(s => s.ProjectId == ProjectId && s.TechnologyId == TechId);

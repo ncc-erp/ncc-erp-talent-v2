@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading.Tasks;
@@ -56,11 +56,18 @@ namespace TalentV2.Users
             _abpSession = abpSession;
             _logInManager = logInManager;
             _filesService = fileService;
+
+            GetPermissionName = PermissionNames.Pages_Users;
+            GetAllPermissionName = PermissionNames.Pages_Users_ViewList;
+            CreatePermissionName = PermissionNames.Pages_Users_Create;
+            UpdatePermissionName = PermissionNames.Pages_Users_Edit;
+            DeletePermissionName = PermissionNames.Pages_Users_Delete;
         }
 
         public override async Task<UserDto> CreateAsync(CreateUserDto input)
         {
             CheckCreatePermission();
+            await ValidateRoleAssignmentAsync(input.RoleNames);
 
             var user = ObjectMapper.Map<User>(input);
 
@@ -84,10 +91,17 @@ namespace TalentV2.Users
         public override async Task<UserDto> UpdateAsync(UserDto input)
         {
             CheckUpdatePermission();
+            await ValidateRoleAssignmentAsync(input.RoleNames);
 
             var user = await _userManager.GetUserByIdAsync(input.Id);
+            var existingIsActive = user.IsActive;
 
             MapToEntity(input, user);
+
+            if (!await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Users_Activation))
+            {
+                user.IsActive = existingIsActive;
+            }
 
             CheckErrors(await _userManager.UpdateAsync(user));
 
@@ -101,6 +115,8 @@ namespace TalentV2.Users
 
         public override async Task DeleteAsync(EntityDto<long> input)
         {
+            CheckDeletePermission();
+
             var user = await _userManager.GetUserByIdAsync(input.Id);
             await _userManager.DeleteAsync(user);
         }
@@ -123,10 +139,48 @@ namespace TalentV2.Users
             });
         }
 
+        [AbpAuthorize(PermissionNames.Pages_Users, PermissionNames.Pages_Users_Create, PermissionNames.Pages_Users_Edit)]
         public async Task<ListResultDto<RoleDto>> GetRoles()
         {
             var roles = await _roleRepository.GetAllListAsync();
             return new ListResultDto<RoleDto>(ObjectMapper.Map<List<RoleDto>>(roles));
+        }
+
+        private async Task ValidateRoleAssignmentAsync(string[] roleNames)
+        {
+            if (roleNames == null || roleNames.Length == 0)
+            {
+                return;
+            }
+
+            var assignsAdminRole = roleNames.Any(r =>
+                !string.IsNullOrWhiteSpace(r) &&
+                (string.Equals(r.Trim(), StaticRoleNames.Tenants.Admin, StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(r.Trim(), StaticRoleNames.Host.Admin, StringComparison.OrdinalIgnoreCase)));
+
+            if (!assignsAdminRole)
+            {
+                return;
+            }
+
+            if (await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Roles_Edit))
+            {
+                return;
+            }
+
+            if (AbpSession.UserId.HasValue)
+            {
+                var currentUser = await _userManager.GetUserByIdAsync(AbpSession.UserId.Value);
+                var currentRoles = await _userManager.GetRolesAsync(currentUser);
+                if (currentRoles.Any(r =>
+                    string.Equals(r, StaticRoleNames.Tenants.Admin, StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(r, StaticRoleNames.Host.Admin, StringComparison.OrdinalIgnoreCase)))
+                {
+                    return;
+                }
+            }
+
+            throw new AbpAuthorizationException("Only administrators may assign the Admin role.");
         }
 
         public async Task ChangeLanguage(ChangeUserLanguageDto input)

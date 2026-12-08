@@ -1711,6 +1711,15 @@ namespace TalentV2.DomainServices.Candidates
             if (await CheckAllowSendMail(cvId: cvId) == ControlSendMail.DENY)
                 throw new UserFriendlyException("Can't send email. Please, try again!");
 
+            var candidateEmails = await WorkScope.GetAll<CV>()
+                .Where(c => c.Id == cvId)
+                .Select(c => new { c.Email, c.NCCEmail })
+                .FirstOrDefaultAsync();
+            if (candidateEmails == null)
+                throw new UserFriendlyException("Candidate not found.");
+
+            ValidateAndBindRecipient(message, candidateEmails.Email, candidateEmails.NCCEmail);
+
             _mailService.Send(message);
             var description = $"Sent {message.Subject}";
             await _mailService.CreateEmailHistory(cvId, message.TemplateId, description);
@@ -1730,8 +1739,6 @@ namespace TalentV2.DomainServices.Candidates
             if (await CheckAllowSendMail(requestCVId: requestCVId) == ControlSendMail.DENY)
                 throw new UserFriendlyException("Can't send email. Please, try again!");
 
-            _mailService.Send(message);
-
             var requestCVs = WorkScope.GetAll<RequestCV>()
               .Where(q => q.Id == requestCVId);
             var requestCVDto = requestCVs
@@ -1742,9 +1749,18 @@ namespace TalentV2.DomainServices.Candidates
                    BranchName = s.Request.Branch.Name,
                    SubPositionName = s.Request.SubPosition.Name,
                    s.Request.UserType,
-                   s.EmailSent
+                   s.EmailSent,
+                   CandidateEmail = s.CV.Email,
+                   CandidateNccEmail = s.CV.NCCEmail
                })
                .FirstOrDefault();
+            if (requestCVDto == null)
+                throw new UserFriendlyException("RequestCV not found.");
+
+            ValidateAndBindRecipient(message, requestCVDto.CandidateEmail, requestCVDto.CandidateNccEmail);
+
+            _mailService.Send(message);
+
             var requestCv = requestCVs.FirstOrDefault();
             requestCv.EmailSent = true;
             var description = $"Request #{requestCVDto.RequestId} {requestCVDto.BranchName} {CommonUtils.GetEnumName(requestCVDto.UserType)} {requestCVDto.SubPositionName}";
@@ -1758,6 +1774,34 @@ namespace TalentV2.DomainServices.Candidates
                 IsSentMailStatus = controlSendMail == ControlSendMail.WARN ? true : false,
                 MailStatusHistories = await _mailService.GetMailStatusHistoryByCVId(requestCVDto.CVId)
             };
+        }
+
+        private static void ValidateAndBindRecipient(MailPreviewInfoDto message, string candidateEmail, string candidateNccEmail)
+        {
+            if (message == null)
+                throw new UserFriendlyException("Email payload is required.");
+
+            var allowedEmails = new[] { candidateEmail, candidateNccEmail }
+                .Where(e => !string.IsNullOrWhiteSpace(e))
+                .Select(e => e.Trim())
+                .ToList();
+
+            if (allowedEmails.Count == 0)
+                throw new UserFriendlyException("Candidate has no email address configured.");
+
+            if (string.IsNullOrWhiteSpace(message.To))
+            {
+                message.To = allowedEmails[0];
+                return;
+            }
+
+            var requestedTo = message.To.Trim();
+            if (!allowedEmails.Any(e => string.Equals(e, requestedTo, StringComparison.OrdinalIgnoreCase)))
+            {
+                throw new UserFriendlyException("Recipient email must match the candidate's email address.");
+            }
+
+            message.To = requestedTo;
         }
 
         public async Task<string> CreateAccountStudent(long cvId, long requestCVId, StatusCreateAccount statusCreateAccount)

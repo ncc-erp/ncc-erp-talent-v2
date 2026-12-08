@@ -1,10 +1,11 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
+using TalentV2.Authorization;
 using TalentV2.Constants.Enum;
 using TalentV2.DomainServices.Categories;
 using TalentV2.DomainServices.Categories.Dtos;
@@ -20,7 +21,8 @@ namespace TalentV2.APIs
         {
             _categoryManager = categoryManager;
         }
-        [HttpGet]
+        [HttpPost]
+        [AbpAuthorize(PermissionNames.Pages_CapabilitySettings_Create)]
         public async Task<IActionResult> LoadCapabilityForRequestCV()
         {
             var capabilitySettings = _categoryManager.IQGetAllCapabilitySettingsGroupBy()

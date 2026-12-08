@@ -1,4 +1,4 @@
-﻿using Abp.Runtime.Session;
+using Abp.Runtime.Session;
 using Microsoft.AspNetCore.Http;
 using System;
 using System.Collections.Generic;
@@ -6,6 +6,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Net.Sockets;
 using System.Text;
 using System.Threading.Tasks;
 using TalentV2.Constants.Const;
@@ -48,6 +49,94 @@ namespace TalentV2.FileServices.Services.Candidates
             return subUrl;
         }
 
+        private const long MaxDownloadBytes = 104_857_600; // 100 MB
+
+        public static bool IsDisallowedIpAddress(IPAddress address)
+        {
+            if (address == null)
+            {
+                return true;
+            }
+
+            if (address.IsIPv4MappedToIPv6)
+            {
+                address = address.MapToIPv4();
+            }
+
+            if (IPAddress.IsLoopback(address) || address.Equals(IPAddress.Any) || address.Equals(IPAddress.IPv6Any) || address.Equals(IPAddress.Broadcast) || address.Equals(IPAddress.None))
+            {
+                return true;
+            }
+
+            if (address.AddressFamily == AddressFamily.InterNetwork)
+            {
+                var bytes = address.GetAddressBytes();
+                // 0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10 (CGNAT), 127.0.0.0/8, 169.254.0.0/16 (link-local/metadata), 172.16.0.0/12, 192.168.0.0/16, >=224.0.0.0 (multicast/reserved)
+                if (bytes[0] == 0
+                    || bytes[0] == 10
+                    || (bytes[0] == 100 && bytes[1] >= 64 && bytes[1] <= 127)
+                    || bytes[0] == 127
+                    || (bytes[0] == 169 && bytes[1] == 254)
+                    || (bytes[0] == 172 && bytes[1] >= 16 && bytes[1] <= 31)
+                    || (bytes[0] == 192 && bytes[1] == 168)
+                    || bytes[0] >= 224)
+                {
+                    return true;
+                }
+                return false;
+            }
+
+            if (address.AddressFamily == AddressFamily.InterNetworkV6)
+            {
+                var bytes = address.GetAddressBytes();
+                if (address.IsIPv6LinkLocal || address.IsIPv6SiteLocal || address.IsIPv6Multicast || address.IsIPv6Teredo)
+                {
+                    return true;
+                }
+                // Unique Local Addresses fc00::/7
+                if ((bytes[0] & 0xfe) == 0xfc)
+                {
+                    return true;
+                }
+                return false;
+            }
+
+            return true;
+        }
+
+        public static async Task ValidateOutboundUrlAsync(string url)
+        {
+            if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri) || (uri.Scheme != Uri.UriSchemeHttp && uri.Scheme != Uri.UriSchemeHttps))
+            {
+                throw new ArgumentException("Invalid URL format");
+            }
+
+            var host = uri.DnsSafeHost;
+            if (string.IsNullOrWhiteSpace(host)
+                || host.Equals("localhost", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".localhost", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".local", StringComparison.OrdinalIgnoreCase)
+                || host.EndsWith(".internal", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException("Outbound URL host is not allowed.");
+            }
+
+            if (IPAddress.TryParse(host, out var parsedIp))
+            {
+                if (IsDisallowedIpAddress(parsedIp))
+                {
+                    throw new InvalidOperationException("Outbound URL IP address is not allowed.");
+                }
+                return;
+            }
+
+            var addresses = await Dns.GetHostAddressesAsync(host);
+            if (addresses == null || addresses.Length == 0 || addresses.Any(IsDisallowedIpAddress))
+            {
+                throw new InvalidOperationException("Outbound URL resolves to a disallowed IP address.");
+            }
+        }
+
         public async Task<IFormFile> DownloadFileAsync(string url)
         {
             if (string.IsNullOrWhiteSpace(url))
@@ -60,41 +149,59 @@ namespace TalentV2.FileServices.Services.Candidates
 
             try
             {
-                if (!Uri.TryCreate(url, UriKind.Absolute, out Uri uri) || (uri.Scheme != "http" && uri.Scheme != "https"))
-                {
-                    throw new ArgumentException("Invalid URL format");
-                }
+                await ValidateOutboundUrlAsync(url);
+                var uri = new Uri(url, UriKind.Absolute);
 
-                using (var httpClient = new HttpClient())
+                using (var handler = new HttpClientHandler { AllowAutoRedirect = false })
+                using (var httpClient = new HttpClient(handler))
                 {
-                    httpClient.Timeout = TimeSpan.FromMinutes(5);
+                    httpClient.Timeout = TimeSpan.FromSeconds(60);
 
                     using (var headResponse = await httpClient.SendAsync(new HttpRequestMessage(HttpMethod.Head, uri)))
                     {
-                        headResponse.EnsureSuccessStatusCode();
+                        if ((int)headResponse.StatusCode >= 300 && (int)headResponse.StatusCode < 400)
+                        {
+                            throw new InvalidOperationException("Redirects are not allowed.");
+                        }
 
-                        if (headResponse.Content.Headers.ContentLength.HasValue)
+                        if (headResponse.IsSuccessStatusCode && headResponse.Content.Headers.ContentLength.HasValue)
                         {
                             long fileSize = headResponse.Content.Headers.ContentLength.Value;
-                            if (fileSize > 104857600)
+                            if (fileSize > MaxDownloadBytes)
                             {
-                                throw new Exception("File too large (max 100MB)");
+                                throw new InvalidOperationException("File too large (max 100MB)");
                             }
                         }
                     }
 
                     using (var response = await httpClient.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead))
                     {
+                        if ((int)response.StatusCode >= 300 && (int)response.StatusCode < 400)
+                        {
+                            throw new InvalidOperationException("Redirects are not allowed.");
+                        }
+
                         response.EnsureSuccessStatusCode();
+
+                        if (response.Content.Headers.ContentLength.HasValue && response.Content.Headers.ContentLength.Value > MaxDownloadBytes)
+                        {
+                            throw new InvalidOperationException("File too large (max 100MB)");
+                        }
 
                         fileStream = new FileStream(tempFilePath, FileMode.Create, FileAccess.Write, FileShare.None);
 
                         using (var contentStream = await response.Content.ReadAsStreamAsync())
                         {
-                            byte[] buffer = new byte[8192]; // 8KB buffer
+                            byte[] buffer = new byte[8192];
                             int bytesRead;
+                            long totalBytesRead = 0;
                             while ((bytesRead = await contentStream.ReadAsync(buffer, 0, buffer.Length)) > 0)
                             {
+                                totalBytesRead += bytesRead;
+                                if (totalBytesRead > MaxDownloadBytes)
+                                {
+                                    throw new InvalidOperationException("File too large (max 100MB)");
+                                }
                                 await fileStream.WriteAsync(buffer, 0, bytesRead);
                             }
                         }
@@ -115,12 +222,12 @@ namespace TalentV2.FileServices.Services.Candidates
                             fileName = Path.GetFileName(uri.LocalPath);
                         }
 
-
+                        fileName = Path.GetFileName(fileName ?? "download");
                         fileName = string.Join("_", fileName.Split(Path.GetInvalidFileNameChars()));
 
                         string contentType = response.Content.Headers.ContentType?.MediaType ?? "application/octet-stream";
 
-                        fileStream = new FileStream(tempFilePath, FileMode.Open, FileAccess.Read);
+                        fileStream = new FileStream(tempFilePath, FileMode.Open, FileAccess.Read, FileShare.Read, 4096, FileOptions.DeleteOnClose);
                         var fileInfo = new FileInfo(tempFilePath);
 
                         return new FormFile(
@@ -137,7 +244,7 @@ namespace TalentV2.FileServices.Services.Candidates
                     }
                 }
             }
-            catch (Exception ex)
+            catch (Exception)
             {
                 if (fileStream != null)
                 {
@@ -151,7 +258,7 @@ namespace TalentV2.FileServices.Services.Candidates
                     {
                         File.Delete(tempFilePath);
                     }
-                    catch {  }
+                    catch { }
                 }
 
                 return null;

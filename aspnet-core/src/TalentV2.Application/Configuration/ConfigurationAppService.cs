@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.Net.Mail;
 using Abp.Runtime.Session;
 using Microsoft.AspNetCore.Mvc;
@@ -13,6 +13,7 @@ using TalentV2.WebServices.InternalServices.LMS;
 
 namespace TalentV2.Configuration
 {
+    [AbpAuthorize]
     public class ConfigurationAppService : TalentV2AppServiceBase, IConfigurationAppService
     {
         private static IConfiguration _appConfiguration;
@@ -145,7 +146,7 @@ namespace TalentV2.Configuration
         }
 
         [HttpPost]
-        //[AbpAuthorize(PermissionNames.Pages_Configurations_EditTimesheetSettings)]
+        [AbpAuthorize(PermissionNames.Pages_Configurations)]
         public async Task<TimesheetSettingInput> SetTimesheetSettings(TimesheetSettingInput input)
         {
             string textIsAuto = "false";
@@ -159,7 +160,7 @@ namespace TalentV2.Configuration
         }
 
         [HttpGet]
-        //[AbpAuthorize(PermissionNames.Pages_Configurations_ViewProjectSettings)]
+        [AbpAuthorize(PermissionNames.Pages_Configurations)]
         public async Task<InternalToolSettingInput> GetProjectSettings()
         {
             return new InternalToolSettingInput
@@ -170,6 +171,7 @@ namespace TalentV2.Configuration
         }
 
         [HttpGet]
+        [AbpAllowAnonymous]
         public async Task<string> GetMezonAppId()
         {
             var config = _appConfiguration.GetValue<string>("MezonService:AppId");
@@ -177,7 +179,7 @@ namespace TalentV2.Configuration
         }
 
         [HttpPost]
-        //[AbpAuthorize(PermissionNames.Pages_Configurations_EditProjectSettings)]
+        [AbpAuthorize(PermissionNames.Pages_Configurations)]
         public async Task<InternalToolSettingInput> SetProjectSettings(InternalToolSettingInput input)
         {
             await SettingManager.ChangeSettingForApplicationAsync(AppSettingNames.ProjectURLSetting, input.URL);
@@ -309,18 +311,21 @@ namespace TalentV2.Configuration
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Configurations_ViewHRMSettings)]
         public GetResultConnectDto CheckConnectToHRM()
         {
             return _hrmService.CheckConnectToHRM();
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Configurations_ViewAutoBotSettings)]
         public Task<GetResultConnectDto> CheckConnectToAutoBot()
         {
             return _autobotService.CheckConnectToAutoBot();
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Configurations_ViewLMSSettings)]
         public GetResultConnectDto CheckConnectToLMS()
         {
             return _lMSService.CheckConnectToLMS();

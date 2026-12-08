@@ -1,4 +1,4 @@
-﻿using Abp.Net.Mail;
+using Abp.Net.Mail;
 using Abp.Net.Mail.Smtp;
 using Abp.Runtime.Session;
 using Abp.UI;
@@ -8,6 +8,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Net;
 using System.Net.Mail;
 using System.Reflection;
 using System.Text;
@@ -240,8 +241,14 @@ namespace TalentV2.Notifications.Mail
             var properties = typeOfDto.GetProperties().Select(s => s.Name).ToArray();
             foreach (var property in properties)
             {
-                bodyMessage = bodyMessage.Replace("{{" + property + "}}", typeOfDto.GetProperty(property).GetValue(data) as string);
-                subject = subject.Replace("{{" + property + "}}", typeOfDto.GetProperty(property).GetValue(data) as string);
+                var rawValue = typeOfDto.GetProperty(property).GetValue(data) as string;
+                var bodyValue = string.Equals(property, "SignatureContact", StringComparison.Ordinal)
+                    ? rawValue
+                    : (rawValue == null ? null : WebUtility.HtmlEncode(rawValue));
+                var subjectValue = rawValue?.Replace("\r", string.Empty).Replace("\n", string.Empty);
+
+                bodyMessage = bodyMessage.Replace("{{" + property + "}}", bodyValue);
+                subject = subject.Replace("{{" + property + "}}", subjectValue);
             }
             var sendTo = typeOfDto.GetProperty("Email").GetValue(data) as string;
 

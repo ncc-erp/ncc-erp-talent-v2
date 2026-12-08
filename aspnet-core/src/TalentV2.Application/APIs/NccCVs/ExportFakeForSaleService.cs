@@ -1,4 +1,6 @@
-﻿using Abp.Timing;
+using Abp.Authorization;
+using Abp.Timing;
+using Abp.UI;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Extensions.Logging;
@@ -9,12 +11,14 @@ using System.Linq;
 using System.Text;
 using System.Threading.Tasks;
 using TalentV2.APIs.NccCVs.MyProfile.Dto;
+using TalentV2.Authorization;
 using TalentV2.NccCore.Extension;
 using Xceed.Document.NET;
 using Xceed.Words.NET;
 
 namespace TalentV2.APIs.NccCVs
 {
+    [AbpAuthorize(PermissionNames.Employee_EditAsPM)]
     public class ExportFakeForSaleService : TalentV2AppServiceBase
     {
         private ILogger<string> logger;
@@ -34,7 +38,12 @@ namespace TalentV2.APIs.NccCVs
         [HttpPost]
         public async Task<string> ExportCVFake(MyProfileDto myProfileDto)
         {
-            var fileName = $"CV_{myProfileDto.EmployeeInfo.Surname}{myProfileDto.EmployeeInfo.Name}_{myProfileDto.EmployeeInfo.UserId}";
+            if (myProfileDto?.EmployeeInfo == null)
+            {
+                throw new UserFriendlyException("Employee info is required.");
+            }
+
+            var fileName = _exportDocService.SanitizeFileName($"CV_{myProfileDto.EmployeeInfo.Surname}{myProfileDto.EmployeeInfo.Name}_{myProfileDto.EmployeeInfo.UserId}");
             var path = _exportDocService.SetLinkForSaveFile(fileName);
             using (var ms = new MemoryStream())
             {

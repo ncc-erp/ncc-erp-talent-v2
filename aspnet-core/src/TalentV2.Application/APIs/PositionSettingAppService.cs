@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using NccCore.Extension;
 using NccCore.Paging;
@@ -49,6 +49,7 @@ namespace TalentV2.APIs
             return "Deleted Successfully";
         } 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_PositionSettings_ViewList, PermissionNames.Pages_PositionSettings_Create, PermissionNames.Pages_PositionSettings_Edit)]
         public async Task<List<CourseDto>> GetListCourse()
         {
             return await _positionSettingManager.GetListCourse();   

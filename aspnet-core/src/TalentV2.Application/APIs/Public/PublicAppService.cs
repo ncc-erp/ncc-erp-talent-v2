@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.Dependency;
 using Abp.UI;
 using Microsoft.AspNetCore.Http;
@@ -70,7 +70,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
                 return result;
             }
             result.IsConnected = true;
@@ -91,7 +91,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
 
                 return result;
             }
@@ -127,7 +127,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
 
                 return result;
             }
@@ -157,7 +157,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
 
                 return result;
             }
@@ -182,7 +182,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
 
                 return result;
             }
@@ -208,7 +208,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
 
                 return result;
             }
@@ -235,13 +235,13 @@ namespace TalentV2.APIs.Public
             var secretCode = SettingManager.GetSettingValue(AppSettingNames.TalentSecurityCode);
             var header = _httpContextAccessor.HttpContext.Request.Headers;
 
-            var securityCodeHeader = header["X-Secret-Key"];
+            var securityCodeHeader = header["X-Secret-Key"].ToString();
             if (string.IsNullOrEmpty(securityCodeHeader))
             {
-                securityCodeHeader = header["securityCode"];
+                securityCodeHeader = header["securityCode"].ToString();
             }
 
-            return secretCode == securityCodeHeader;
+            return NccAuthAttribute.IsSecretValid(secretCode, securityCodeHeader);
         }
 
         [AbpAllowAnonymous]
@@ -263,7 +263,7 @@ namespace TalentV2.APIs.Public
             if (!IsCheckSecurityCodeCorrectForProject())
             {
                 result.IsConnected = false;
-                result.Message = $"SecretCode does not match: " + securityCodeHeader + " != ***" + secretCode.Substring(secretCode.Length - 3);
+                result.Message = "SecretCode does not match.";
                 return result;
             }
             result.IsConnected = true;

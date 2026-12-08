@@ -1,4 +1,4 @@
-﻿using TalentV2.Authorization.Users;
+using TalentV2.Authorization.Users;
 using Microsoft.AspNetCore.Mvc;
 using NccCore.Extension;
 using NccCore.Paging;
@@ -9,12 +9,13 @@ using System.Text;
 using System.Threading.Tasks;
 using Microsoft.EntityFrameworkCore;
 using Abp.Authorization;
+using TalentV2.Authorization;
 using TalentV2.DomainServices.Users.Dtos;
 using TalentV2.DomainServices.Users;
 
 namespace TalentV2.APIs
 {
-    [AbpAuthorize]
+    [AbpAuthorize(PermissionNames.Pages_Users_ViewList)]
     public class UserAppService : TalentV2AppServiceBase
     {
         private readonly IUserManager _userManager;
