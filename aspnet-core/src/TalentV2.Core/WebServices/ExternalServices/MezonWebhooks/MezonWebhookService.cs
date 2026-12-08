@@ -1,4 +1,4 @@
-﻿using Abp.Dependency;
+using Abp.Dependency;
 using Abp.Runtime.Session;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
@@ -175,15 +175,18 @@ namespace TalentV2.WebServices.ExternalServices.MezonWebhooks
             {
                 NullValueHandling = NullValueHandling.Ignore
             });
+            string safeUrl = Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                ? $"{uri.Scheme}://{uri.Host}"
+                : "[redacted]";
             try
             {
-                logger.LogInformation("Post: {url}. Data: {payload}", url, payload);
+                logger.LogInformation("Post to Mezon webhook host {Url} (payload length: {Length})", safeUrl, payload.Length);
                 var contentString = new StringContent(payload, Encoding.UTF8, "application/json");
                 Task.Run(async () => await HttpClient.PostAsync(url, contentString));
             }
             catch (Exception ex)
             {
-                logger.LogError(ex, "Post: {url}. Data: {payload}. Error: {error}", url, payload, ex.Message);
+                logger.LogError(ex, "Post to Mezon webhook host {Url} failed. Error: {Error}", safeUrl, ex.Message);
             }
         }
     }

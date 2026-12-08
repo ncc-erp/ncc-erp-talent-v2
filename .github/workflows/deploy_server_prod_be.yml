@@ -38,11 +38,14 @@ jobs:
 
       - name: Backup Log
         run: |
-          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/* /home/erp/data_git/talentv2/
-          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/App_Data/Logs/* /home/erp/data_git/talentv2/Logs/
-          rm -rf /home/erp/data_git/talentv2/swagger/
+          mkdir -p /home/erp/data_git/talentv2/wwwroot_bk/
+          mkdir -p /home/erp/data_git/talentv2/Logs/
+          rm -rf /home/erp/data_git/talentv2/wwwroot_bk/*
+          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/* /home/erp/data_git/talentv2/wwwroot_bk/ || true
+          rm -rf /home/erp/data_git/talentv2/wwwroot_bk/Logs /home/erp/data_git/talentv2/wwwroot_bk/logs /home/erp/data_git/talentv2/wwwroot_bk/swagger
+          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/App_Data/Logs/* /home/erp/data_git/talentv2/Logs/ || true
           rm -rf /var/www/app_git/talentv2/prod-dotnet-host-talent-bk/*
-          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/* /var/www/app_git/talentv2/prod-dotnet-host-talent-bk/
+          cp -r /var/www/app_git/talentv2/prod-dotnet-host-talent/* /var/www/app_git/talentv2/prod-dotnet-host-talent-bk/ || true
 
       - name: Copy New Host
         run: |
@@ -52,10 +55,11 @@ jobs:
           cp -r * /var/www/app_git/talentv2/prod-dotnet-host-talent/
           cd /var/www/app_git/talentv2/prod-dotnet-host-talent/
           mkdir -p /var/www/app_git/talentv2/prod-dotnet-host-talent/App_Data/Logs/
-          cp -r /home/erp/data_git/talentv2/Logs/* /var/www/app_git/talentv2/prod-dotnet-host-talent/App_Data/Logs/
-          cp -r /home/erp/data_git/talentv2/* /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/
-          chmod 777 -R App_Data/
-          chmod 777 -R wwwroot/
+          cp -r /home/erp/data_git/talentv2/Logs/* /var/www/app_git/talentv2/prod-dotnet-host-talent/App_Data/Logs/ || true
+          cp -r /home/erp/data_git/talentv2/wwwroot_bk/* /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/ || true
+          rm -rf /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/Logs /var/www/app_git/talentv2/prod-dotnet-host-talent/wwwroot/logs
+          chmod 750 -R App_Data/
+          chmod 775 -R wwwroot/
         
   deploy:
     runs-on: prod

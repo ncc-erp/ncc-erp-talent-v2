@@ -1,4 +1,4 @@
-﻿using Abp.Configuration;
+using Abp.Configuration;
 using System.Collections.Generic;
 
 namespace TalentV2.Configuration
@@ -194,6 +194,11 @@ namespace TalentV2.Configuration
                 new SettingDefinition(
                     AppSettingNames.EnableNormalLogin,
                     _defaultValue.EnableNormalLogin,
+                    scopes:SettingScopes.Application | SettingScopes.Tenant
+                ),
+                new SettingDefinition(
+                    AppSettingNames.AllowSelfRegistration,
+                    "false",
                     scopes:SettingScopes.Application | SettingScopes.Tenant
                 ),
                  new SettingDefinition(

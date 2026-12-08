@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.Domain.Uow;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -154,6 +154,10 @@ namespace TalentV2.APIs
         public async Task<RequisitionDto> CloseAndCloneRequest(CloneRequisitionDto input)
         {
             var oldRequisition = await WorkScope.GetAsync<Request>(input.Id);
+            if (oldRequisition.UserType != UserType.Intern)
+            {
+                throw new AbpAuthorizationException("Only Intern requisitions can be closed and cloned from this endpoint.");
+            }
             oldRequisition.Status = StatusRequest.Closed;
             await CurrentUnitOfWork.SaveChangesAsync();
 
@@ -249,6 +253,7 @@ namespace TalentV2.APIs
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_RequisitionIntern_ViewDetail, PermissionNames.Pages_RequisitionIntern_AddCV)]
         public async Task<List<long>> GetCVIdsByReqquestId(long requestId)
         {
             return await _requisitionManager.GetCVIdsByRequestId(requestId);
@@ -365,6 +370,7 @@ namespace TalentV2.APIs
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_RequisitionIntern_CloseAndCloneAll)]
         public async Task<List<RequisitionToCloseAndCloneAllDto>> GetAllCloseAndCloneRequisition()
         {
             return await _requisitionManager
@@ -374,18 +380,29 @@ namespace TalentV2.APIs
 
         [HttpPost]
         [UnitOfWork(isTransactional: false)]
+        [AbpAuthorize(PermissionNames.Pages_RequisitionIntern_CloseAndCloneAll)]
         public async Task<string> CloseAndCloneAllRequisition(InputRequisitionToCloseAndCloneAllDto input)
         {
+            if (input?.ListRequisitionIntern == null)
+            {
+                return null;
+            }
+
             foreach (var item in input.ListRequisitionIntern)
             {
+                var oldRequisition = await WorkScope.GetAsync<Request>(item.RequestId);
+                if (oldRequisition.UserType != UserType.Intern)
+                {
+                    throw new AbpAuthorizationException("Only Intern requisitions can be closed and cloned from this endpoint.");
+                }
+
                 var inputClone = await GetRequisitionByRequestId(item.RequestId, item.TimeNeed, item.Note, item.Quantity);
-                if (inputClone.Quantity > 0 || inputClone.CVIds.Count() > 0)
+                if (inputClone != null && (inputClone.Quantity > 0 || (inputClone.CVIds != null && inputClone.CVIds.Count() > 0)))
                 {
                     await CloseAndCloneRequest(inputClone);
                 }
                 else
                 {
-                    var oldRequisition = await WorkScope.GetAsync<Request>(item.RequestId);
                     oldRequisition.Status = StatusRequest.Closed;
                     await CurrentUnitOfWork.SaveChangesAsync();
                 }

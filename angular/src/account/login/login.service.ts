@@ -74,8 +74,8 @@ export class LoginService {
   //         });
   // }
 
-  authenticateMezon(token: string, scope: string): Observable<any> {
-    return this._mezonService.mezonAuthenticate(token).pipe(
+  authenticateMezon(token: string, scope: string, state?: string): Observable<any> {
+    return this._mezonService.mezonAuthenticate(token, state).pipe(
       map((data) => {
         var result = this.processAuthenticateResult(data.result);
         return { ...data, loading: false };
@@ -150,6 +150,12 @@ export class LoginService {
         this._mezonService.getSilenetOathUrl().subscribe({
           next: (response) => {
             const silentUrl = response.result;
+            let expectedState: string | null = null;
+            try {
+              expectedState = new URL(silentUrl).searchParams.get("state");
+            } catch {
+              expectedState = null;
+            }
             const popup = window.open(
               silentUrl,
               "mezon-silent-auth",
@@ -176,7 +182,8 @@ export class LoginService {
 
             const messageHandler = (event: MessageEvent) => {
               if (
-                !event.origin.includes(window.location.hostname) ||
+                event.origin !== window.location.origin ||
+                event.source !== popup ||
                 !event.data?.type ||
                 event.data.type !== "mezon_silent_auth"
               ) {
@@ -184,10 +191,20 @@ export class LoginService {
               }
 
               cleanup();
+              if (!expectedState || event.data.state !== expectedState) {
+                resolve({
+                  success: false,
+                  authenticated: false,
+                  error: "invalid_state",
+                });
+                return;
+              }
+
               if (event.data.code) {
                 this.authenticateMezon(
                   event.data.code,
-                  "openid offline"
+                  "openid offline",
+                  event.data.state
                 ).subscribe({
                   next: (authResult) =>
                     resolve({

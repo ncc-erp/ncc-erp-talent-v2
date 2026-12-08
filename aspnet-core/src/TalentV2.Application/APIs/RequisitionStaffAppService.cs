@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using NccCore.Extension;
@@ -193,6 +193,7 @@ namespace TalentV2.APIs
             return requisition;
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_RequisitionStaff_ViewDetail, PermissionNames.Pages_RequisitionStaff_AddCV)]
         public async Task<List<long>> GetCVIdsByReqquestId(long requestId)
         {
             return await _requisitionManager.GetCVIdsByRequestId(requestId);
