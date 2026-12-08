@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.UI;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -33,13 +33,16 @@ namespace TalentV2.APIs
             _mailService = mailService;
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Mails_ViewList, PermissionNames.Pages_Mails_Preview)]
         public async Task<MailPreviewInfoDto> GetByIdFakeData(long id)
         {
             return await _mailService.GetByIdFakeData(id);
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Mails_Preview, PermissionNames.Pages_Mails_SendMail)]
         public async Task<MailPreviewInfoDto> PreviewBeforeSend(long id, MailFuncEnum emailType)
         {
+            await EnsureCanPreviewMailTypeAsync(emailType);
             return await _mailService.PreviewContentMail(id, emailType);
         }
         [HttpPost]
@@ -50,9 +53,44 @@ namespace TalentV2.APIs
             return "Sent Successfully";
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Mails_ViewList, PermissionNames.Pages_Mails_Edit)]
         public async Task<MailPreviewInfoDto> Get(long id)
         {
             return await _mailService.GetById(id);
+        }
+
+        private async Task EnsureCanPreviewMailTypeAsync(MailFuncEnum emailType)
+        {
+            if (emailType == MailFuncEnum.AcceptedOfferJob)
+            {
+                var canViewSalary = await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateStaff_ViewDetail_RequestCV_ViewSalary);
+                if (!canViewSalary)
+                {
+                    throw new AbpAuthorizationException("You do not have permission to preview staff offer salary details.");
+                }
+            }
+            else if (emailType == MailFuncEnum.AcceptedOfferInternship)
+            {
+                var canViewSalary = await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Offers_ViewSalary)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateIntern_ViewDetail_RequestCV_ViewSalary);
+                if (!canViewSalary)
+                {
+                    throw new AbpAuthorizationException("You do not have permission to preview internship offer salary details.");
+                }
+            }
+            else if (emailType == MailFuncEnum.ScheduledTest)
+            {
+                var canAccessLmsMail = await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_Mails_SendMail)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateStaff_ViewDetail_RequestCV_SendMail)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateIntern_ViewDetail_RequestCV_SendMail)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateStaff_ViewDetail_RequestCV_CreateAccountLMS)
+                    || await PermissionChecker.IsGrantedAsync(PermissionNames.Pages_CandidateIntern_ViewDetail_RequestCV_CreateAccountLMS);
+                if (!canAccessLmsMail)
+                {
+                    throw new AbpAuthorizationException("You do not have permission to preview scheduled test credentials.");
+                }
+            }
         }
         [HttpGet]
         [AbpAuthorize(PermissionNames.Pages_Mails_ViewList)]

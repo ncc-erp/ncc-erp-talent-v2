@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Abp.Linq.Extensions;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
@@ -56,6 +56,7 @@ namespace TalentV2.APIs
             return "Deleted Successfully";
         }
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Posts_ViewList)]
         public async Task<List<PostDto>> GetAll()
         {
             return await _categoryManager

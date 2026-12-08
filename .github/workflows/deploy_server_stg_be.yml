@@ -18,8 +18,12 @@ jobs:
       
       - name: Backup Log
         run: |
-          cp -r /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/* /home/nccsoft/data_git/talent/
-          cp -r /var/www/app_git/talent/stg-dotnet-host-talent/App_Data/Logs/* /home/nccsoft/data_git/talent/Logs/
+          mkdir -p /home/nccsoft/data_git/talent/wwwroot_bk/
+          mkdir -p /home/nccsoft/data_git/talent/Logs/
+          rm -rf /home/nccsoft/data_git/talent/wwwroot_bk/*
+          cp -r /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/* /home/nccsoft/data_git/talent/wwwroot_bk/ || true
+          rm -rf /home/nccsoft/data_git/talent/wwwroot_bk/Logs /home/nccsoft/data_git/talent/wwwroot_bk/logs /home/nccsoft/data_git/talent/wwwroot_bk/swagger
+          cp -r /var/www/app_git/talent/stg-dotnet-host-talent/App_Data/Logs/* /home/nccsoft/data_git/talent/Logs/ || true
           # sudo rm -rf /var/www/app_git/talent/stg-dotnet-host-talent/*
 
       - name: Build Migrator
@@ -80,9 +84,10 @@ jobs:
           cp appsettings.json /var/www/app_git/talent/stg-dotnet-host-talent/
           cd /var/www/app_git/talent/stg-dotnet-host-talent/
           mkdir -p /var/www/app_git/talent/stg-dotnet-host-talent/App_Data/Logs/
-          cp -r /home/nccsoft/data_git/talent/Logs/* /var/www/app_git/talent/stg-dotnet-host-talent/App_Data/Logs/
-          cp -r /home/nccsoft/data_git/talent/* /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/
-          chmod 777 -R App_Data/
-          chmod 777 -R wwwroot/
+          cp -r /home/nccsoft/data_git/talent/Logs/* /var/www/app_git/talent/stg-dotnet-host-talent/App_Data/Logs/ || true
+          cp -r /home/nccsoft/data_git/talent/wwwroot_bk/* /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/ || true
+          rm -rf /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/Logs /var/www/app_git/talent/stg-dotnet-host-talent/wwwroot/logs
+          chmod 750 -R App_Data/
+          chmod 775 -R wwwroot/
           sudo service erp-talent-git restart
           sudo service erp-talent-git status

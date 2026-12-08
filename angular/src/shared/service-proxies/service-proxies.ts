@@ -1294,14 +1294,7 @@ export class UserServiceProxy {
         let url_ = this.baseUrl + "/api/services/app/User/Update";
         url_ = url_.replace(/[?&]$/, "");
 
-        // Workaround because JSON.stringify not work with dome
-        let content_ = JSON.stringify(body);
-        if (body.signatureContact) {
-            const element = document.createElement('section');
-            element.innerHTML = body.signatureContact;
-            const obj = { ...body, signatureContact: element.innerHTML };
-            content_ = JSON.stringify(obj);
-        }
+        const content_ = JSON.stringify(body);
 
         let options_: any = {
             body: content_,

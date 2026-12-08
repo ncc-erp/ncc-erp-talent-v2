@@ -1,8 +1,10 @@
 using System.Threading.Tasks;
 using Abp.Configuration;
+using Abp.UI;
 using Abp.Zero.Configuration;
 using TalentV2.Authorization.Accounts.Dto;
 using TalentV2.Authorization.Users;
+using TalentV2.Configuration;
 
 namespace TalentV2.Authorization.Accounts
 {
@@ -37,13 +39,19 @@ namespace TalentV2.Authorization.Accounts
 
         public async Task<RegisterOutput> Register(RegisterInput input)
         {
+            var allowSelfRegistrationValue = await SettingManager.GetSettingValueAsync(AppSettingNames.AllowSelfRegistration);
+            if (!bool.TryParse(allowSelfRegistrationValue, out var isSelfRegistrationAllowed) || !isSelfRegistrationAllowed)
+            {
+                throw new UserFriendlyException("Self registration is disabled.");
+            }
+
             var user = await _userRegistrationManager.RegisterAsync(
                 input.Name,
                 input.Surname,
                 input.EmailAddress,
                 input.UserName,
                 input.Password,
-                true // Assumed email address is always confirmed. Change this if you want to implement email confirmation.
+                false
             );
 
             var isEmailConfirmationRequiredForLogin = await SettingManager.GetSettingValueAsync<bool>(AbpZeroSettingNames.UserManagement.IsEmailConfirmationRequiredForLogin);

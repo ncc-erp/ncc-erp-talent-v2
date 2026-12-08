@@ -1,4 +1,5 @@
-﻿using Microsoft.AspNetCore.Mvc;
+using Abp.Authorization;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.EntityFrameworkCore;
 using System;
 using System.Collections.Generic;
@@ -11,6 +12,7 @@ using TalentV2.Entities.NccCVs;
 
 namespace TalentV2.APIs.NccCVs
 {
+    [AbpAuthorize]
     public class CommonEmployeeAppService : TalentV2AppServiceBase
     {
         [HttpGet]

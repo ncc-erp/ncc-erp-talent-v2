@@ -1,4 +1,4 @@
-﻿using Abp.Authorization;
+using Abp.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using System;
 using System.Collections.Generic;
@@ -48,12 +48,14 @@ namespace TalentV2.APIs
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Reports_Intern_Education)]
         public async Task<ReportEducationByBranchDto<ReportEducationHaveCVPassTestDto>> GetEducationPassTest(DateTime fd, DateTime td, long? branchId)
         {
             return await _reportManager.GetEducationPassTest(fd, td, branchId);
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Reports_Intern_Education)]
         public async Task<ReportEducationByBranchDto<ReportEducationHaveCVOnboardDto>> GetEducationInternOnboarded(DateTime fd, DateTime td, long? branchId)
         {
             return await _reportManager.GetEducationInternOnboarded(fd, td, branchId);
@@ -61,18 +63,21 @@ namespace TalentV2.APIs
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Reports_Intern_Education)]
         public async Task<ReportEducationByBranchDto<ReportEducationHaveCVPassTestDto>> GetEducationPassInterView(DateTime fd, DateTime td, long? branchId)
         {
             return await _reportManager.GetEducationPassInterView(fd, td, branchId);
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Reports_Intern_Education)]
         public async Task<ReportEducationByBranchDto<CandidateQuantityByEducationReportDto>> GetCandidateQuantityByEducation(DateTime fd, DateTime td, long? branchId, UserType? userType = UserType.Intern)
         {
             return await _reportManager.ReportCandidateQuantityByEducation(fd, td, branchId);
         }
 
         [HttpGet]
+        [AbpAuthorize(PermissionNames.Pages_Reports_Intern_Education)]
         public async Task<ReportEducationByBranchDto<CandidateDensityByEducationReportDto>> GetCandidateDensityByEducation(DateTime fd, DateTime td, long? branchId, UserType? userType = UserType.Intern)
         {
             return await _reportManager.ReportCandidateDensityByEducation(fd, td, branchId);

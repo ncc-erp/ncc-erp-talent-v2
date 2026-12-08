@@ -1,4 +1,4 @@
-﻿using Newtonsoft.Json;
+using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -17,5 +17,8 @@ namespace TalentV2.Controllers.Dtos
     {
         [JsonProperty("token")]
         public string Token { get; set; }
+
+        [JsonProperty("state")]
+        public string State { get; set; }
     }
 }
